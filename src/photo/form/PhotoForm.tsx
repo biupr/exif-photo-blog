@@ -56,7 +56,7 @@ import Spinner from '@/components/Spinner';
 import usePreventNavigation from '@/utility/usePreventNavigation';
 import { useAppState } from '@/app/AppState';
 import UpdateBlurDataButton from '../UpdateBlurDataButton';
-import { BLUR_ENABLED, IS_PREVIEW } from '@/app/config';
+import { BLUR_ENABLED } from '@/app/config';
 import PlaceInput from '@/place/PlaceInput';
 import { convertPlaceToAutocomplete, Place } from '@/place';
 import ErrorNote from '@/components/ErrorNote';
@@ -102,7 +102,6 @@ import {
   LAYOUT_CLASS_SHELL_X,
   LAYOUT_MAIN,
 } from '@/app/layout-metrics';
-import { getOptimizedPhotoUrlForManipulation } from '../storage';
 import {
   getOptimizedFileName,
   getOptimizedUrl,
@@ -124,6 +123,12 @@ import DateTimePicker from '@/components/DateTimePicker';
 import { formatDistanceToNowStrict } from 'date-fns';
 
 const THUMBNAIL_SIZE = 300;
+
+const BLUR_DATA_SIZE_MARGIN_BYTES = 100;
+
+// Data url length matches bytes stored and sent to pages
+const formatBlurDataSize = (blurData: string) =>
+  `${(blurData.length / 1000).toFixed(1)}KB`;
 /** Form cap. The floating thumb is placed to the right of this. */
 const FORM_MAX_WIDTH_PX = 38 * 16;
 /**
@@ -323,6 +328,21 @@ export default function PhotoForm({
     ];
   }, [url, photoStorageUrls, optimizedGeneratedAtOverride]);
 
+  // Saved size is shown when blur data has been regenerated
+  const getBlurDataNote = () => {
+    const saved = initialPhotoForm.blurData;
+    const current = formData.blurData;
+    if (!current) {
+      return saved ? formatBlurDataSize(saved) : undefined;
+    }
+    const isDifferent = saved && Math.abs(current.length - saved.length) >
+      Math.max(BLUR_DATA_SIZE_MARGIN_BYTES, saved.length * 0.05);
+    return isDifferent
+      ? `${formatBlurDataSize(saved)} → ` +
+        `${formatBlurDataSize(current)} on save`
+      : formatBlurDataSize(current);
+  };
+
   const regenerateOptimizedFiles = useCallback(() => {
     if (!formData.id) { return; }
     setIsRegeneratingOptimized(true);
@@ -474,10 +494,7 @@ export default function PhotoForm({
         case 'blurData':
           return shouldDebugImageFallbacks && type === 'edit' && formData.url
             ? <UpdateBlurDataButton
-              photoUrl={getOptimizedPhotoUrlForManipulation(
-                formData.url,
-                IS_PREVIEW,
-              )}
+              photoUrl={formData.url}
               onUpdatedBlurData={blurData =>
                 setFormData(data => ({ ...data, blurData }))}
             />
@@ -561,7 +578,7 @@ export default function PhotoForm({
                 <div className={clsx(
                   'flex items-center justify-between gap-2',
                   'mt-2 -ml-2 px-2 py-1.5',
-                  'rounded-lg bg-extra-dim',
+                  'border-t border-dim',
                 )}>
                   {optimizedGeneratedAt &&
                     <span className="text-medium">
@@ -862,12 +879,10 @@ export default function PhotoForm({
                     // eslint-disable-next-line @stylistic/max-len
                     const fieldProps: ComponentProps<typeof FieldsetWithStatus> = {
                       id: key,
-                      label: label + (
-                        key === 'blurData' && shouldDebugImageFallbacks
-                          ? ` (${(formData[key] ?? '').length} chars.)`
-                          : ''
-                      ),
-                      note,
+                      label,
+                      note: key === 'blurData'
+                        ? getBlurDataNote() ?? note
+                        : note,
                       noteShort,
                       error: formErrors[key],
                       value: staticValue ?? formData[key] ?? '',
